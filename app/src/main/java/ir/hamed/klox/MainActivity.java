@@ -8,6 +8,9 @@ import android.graphics.Typeface;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import org.json.JSONArray;
@@ -28,8 +31,7 @@ public class MainActivity extends Activity {
     private TextView weatherCity, weatherSummary;
     private LinearLayout weatherForecast;
     private LinearLayout remoteAdBanner;
-    private ImageView remoteAdImage;
-    private TextView remoteAdText;
+    private WebView remoteAdWebView;
     private volatile String weatherApiKey = "";
     private static final String REMOTE_CONFIG_URL = "https://raw.githubusercontent.com/shahabsystem/timegoo/main/timegoo-config.json"; // آدرس فایل تنظیمات را با آدرس مخزن خودتان عوض کنید
     private final java.util.concurrent.ExecutorService weatherExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -52,9 +54,9 @@ public class MainActivity extends Activity {
         weatherSummary = findViewById(R.id.weatherSummary);
         weatherForecast = findViewById(R.id.weatherForecast);
         remoteAdBanner = findViewById(R.id.remoteAdBanner);
-        remoteAdImage = findViewById(R.id.remoteAdImage);
-        remoteAdText = findViewById(R.id.remoteAdText);
+        remoteAdWebView = findViewById(R.id.remoteAdWebView);
         remoteAdBanner.setVisibility(View.GONE);
+        configureAdWebView();
         applyPrefs();
         weatherCity.setText(prefs.getString("weatherCityDisplay", "تهران"));
         findViewById(R.id.weatherRefresh).setOnClickListener(v -> loadWeather());
@@ -227,42 +229,73 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * اجرای کد تبلیغ فقط در WebView اختصاصی بنر؛ بدون پل JavaScript به برنامه.
+     */
+    private void configureAdWebView() {
+        WebSettings settings = remoteAdWebView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        remoteAdWebView.setBackgroundColor(Color.TRANSPARENT);
+        remoteAdWebView.setVerticalScrollBarEnabled(false);
+        remoteAdWebView.setHorizontalScrollBarEnabled(false);
+        remoteAdWebView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        remoteAdWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!isFinishing() && !isDestroyed()) remoteAdBanner.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                                        android.webkit.WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame()) {
+                    runOnUiThread(() -> remoteAdBanner.setVisibility(View.GONE));
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                android.net.Uri uri = request.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                String currentHost = "";
+                try {
+                    if (view.getUrl() != null) currentHost = android.net.Uri.parse(view.getUrl()).getHost();
+                } catch (Exception ignored) {}
+                if ("https".equals(scheme) && uri.getHost() != null
+                        && uri.getHost().equalsIgnoreCase(currentHost)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
+                }
+                return true;
+            }
+        });
+    }
+
     private void updateRemoteBanner(JSONObject config) {
         boolean enabled = config.optBoolean("banner_enabled", false);
-        String imageUrl = config.optString("banner_image_url", "").trim();
-        String text = config.optString("banner_text", "").trim();
-        String clickUrl = config.optString("banner_click_url", "").trim();
-        if (!enabled || (imageUrl.isEmpty() && text.isEmpty())) {
-            runOnUiThread(() -> remoteAdBanner.setVisibility(View.GONE));
+        String htmlUrl = config.optString("banner_html_url", "").trim();
+        if (!enabled || !htmlUrl.startsWith("https://")) {
+            runOnUiThread(() -> {
+                remoteAdBanner.setVisibility(View.GONE);
+                remoteAdWebView.stopLoading();
+                remoteAdWebView.loadUrl("about:blank");
+            });
             return;
         }
         runOnUiThread(() -> {
-            remoteAdBanner.setVisibility(View.VISIBLE);
-            remoteAdText.setText(text);
-            remoteAdText.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
-            remoteAdImage.setVisibility(View.GONE);
-            remoteAdBanner.setOnClickListener(v -> {
-                if (!clickUrl.isEmpty()) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(clickUrl))); }
-                    catch (Exception ignored) {}
-                }
-            });
+            if (isFinishing() || isDestroyed()) return;
+            remoteAdBanner.setVisibility(View.GONE);
+            remoteAdWebView.loadUrl(htmlUrl + (htmlUrl.contains("?") ? "&" : "?")
+                    + "timegoo_cache_bust=" + System.currentTimeMillis());
         });
-        if (!imageUrl.isEmpty()) {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(imageUrl).openConnection();
-                c.setConnectTimeout(5000); c.setReadTimeout(5000); c.setInstanceFollowRedirects(true);
-                try (java.io.InputStream in = c.getInputStream()) {
-                    android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(in);
-                    if (bitmap != null) runOnUiThread(() -> {
-                        if (!isFinishing() && !isDestroyed()) {
-                            remoteAdImage.setImageBitmap(bitmap);
-                            remoteAdImage.setVisibility(View.VISIBLE);
-                        }
-                    });
-                } finally { c.disconnect(); }
-            } catch (Exception ignored) { /* تبلیغ در نبود اینترنت بی‌صدا نادیده گرفته می‌شود */ }
-        }
     }
 
     private String weatherApiIcon(String description) {

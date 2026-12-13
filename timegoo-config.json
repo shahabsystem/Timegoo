@@ -1,7 +1,5 @@
 {
   "weather_api_key": "PASTE_YOUR_WEATHERAPI_KEY_HERE",
   "banner_enabled": false,
-  "banner_image_url": "https://example.com/banner.jpg",
-  "banner_text": "",
-  "banner_click_url": "https://example.com"
+  "banner_html_url": "https://shahabsystem.github.io/timegoo/banner.html"
 }

@@ -308,29 +308,17 @@
             <LinearLayout
                 android:id="@+id/remoteAdBanner"
                 android:orientation="vertical"
-                android:gravity="center"
                 android:background="@drawable/bg_card"
-                android:padding="6dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
+                android:padding="2dp"
                 android:visibility="gone"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <ImageView
-                    android:id="@+id/remoteAdImage"
-                    android:contentDescription="بنر تبلیغاتی"
-                    android:scaleType="fitCenter"
-                    android:adjustViewBounds="true"
-                    android:visibility="gone"
+                android:layout_height="92dp">
+                <WebView
+                    android:id="@+id/remoteAdWebView"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-                <TextView
-                    android:id="@+id/remoteAdText"
-                    android:textColor="#F2F5FA"
-                    android:textSize="13sp"
-                    android:gravity="center"
-                    android:padding="6dp"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent" />
             </LinearLayout>
 
             <TextView
