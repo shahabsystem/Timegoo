@@ -27,6 +27,11 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private TextView weatherCity, weatherSummary;
     private LinearLayout weatherForecast;
+    private LinearLayout remoteAdBanner;
+    private ImageView remoteAdImage;
+    private TextView remoteAdText;
+    private volatile String weatherApiKey = "";
+    private static final String REMOTE_CONFIG_URL = "https://raw.githubusercontent.com/shahabsystem/timegoo/main/timegoo-config.json"; // آدرس فایل تنظیمات را با آدرس مخزن خودتان عوض کنید
     private final java.util.concurrent.ExecutorService weatherExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable clockTicker = new Runnable() {
@@ -46,6 +51,10 @@ public class MainActivity extends Activity {
         weatherCity = findViewById(R.id.weatherCity);
         weatherSummary = findViewById(R.id.weatherSummary);
         weatherForecast = findViewById(R.id.weatherForecast);
+        remoteAdBanner = findViewById(R.id.remoteAdBanner);
+        remoteAdImage = findViewById(R.id.remoteAdImage);
+        remoteAdText = findViewById(R.id.remoteAdText);
+        remoteAdBanner.setVisibility(View.GONE);
         applyPrefs();
         weatherCity.setText(prefs.getString("weatherCityDisplay", "تهران"));
         findViewById(R.id.weatherRefresh).setOnClickListener(v -> loadWeather());
@@ -158,35 +167,36 @@ public class MainActivity extends Activity {
         String city = prefs.getString("weatherCityQuery", "Tehran");
         weatherExecutor.execute(() -> {
             try {
-                String encoded = URLEncoder.encode(city, "UTF-8");
-                JSONObject geo = fetchJson("https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=1&language=fa&format=json");
-                JSONArray results = geo.optJSONArray("results");
-                if (results == null || results.length() == 0) throw new Exception("شهر پیدا نشد؛ نام شهر را بررسی کنید.");
-                JSONObject place = results.getJSONObject(0);
-                double lat = place.getDouble("latitude");
-                double lon = place.getDouble("longitude");
-                String resolvedName = place.optString("name", city);
-                String url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3";
-                JSONObject forecast = fetchJson(url);
-                JSONObject daily = forecast.getJSONObject("daily");
-                JSONArray dates = daily.getJSONArray("time");
-                JSONArray codes = daily.getJSONArray("weather_code");
-                JSONArray highs = daily.getJSONArray("temperature_2m_max");
-                JSONArray lows = daily.getJSONArray("temperature_2m_min");
+                // تنظیمات تبلیغ و کلید هواشناسی از فایل JSON روی GitHub خوانده می‌شود.
+                JSONObject remote = fetchJson(REMOTE_CONFIG_URL + "?t=" + System.currentTimeMillis());
+                weatherApiKey = remote.optString("weather_api_key", "").trim();
+                updateRemoteBanner(remote);
+                if (weatherApiKey.isEmpty()) throw new Exception("کلید WeatherAPI در فایل تنظیمات وارد نشده است.");
+
+                String encodedCity = URLEncoder.encode(city, "UTF-8");
+                String url = "https://api.weatherapi.com/v1/forecast.json?key=" + URLEncoder.encode(weatherApiKey, "UTF-8")
+                        + "&q=" + encodedCity + "&days=3&aqi=no&alerts=no&lang=fa";
+                JSONObject response = fetchJson(url);
+                JSONObject location = response.getJSONObject("location");
+                JSONArray forecastDays = response.getJSONObject("forecast").getJSONArray("forecastday");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    String resolvedName = location.optString("name", city);
                     String display = prefs.getString("weatherCityDisplay", resolvedName);
                     weatherCity.setText(display);
-                    weatherSummary.setText("پیش‌بینی سه روز آینده • " + display + "  |  منبع: Open-Meteo");
+                    weatherSummary.setText("پیش‌بینی سه روز آینده • " + display + " | منبع: WeatherAPI.com");
                     weatherForecast.removeAllViews();
-                    for (int i = 0; i < Math.min(3, dates.length()); i++) {
-                        String dateText = dates.optString(i, "");
-                        String dayName = getPersianDayName(dateText, i);
-                        int code = codes.optInt(i, 0);
-                        String icon = weatherIcon(code);
-                        String description = weatherDescription(code);
-                        String high = formatTemp(highs.optDouble(i, Double.NaN));
-                        String low = formatTemp(lows.optDouble(i, Double.NaN));
+                    for (int i = 0; i < Math.min(3, forecastDays.length()); i++) {
+                        JSONObject day = forecastDays.optJSONObject(i);
+                        if (day == null) continue;
+                        JSONObject details = day.optJSONObject("day");
+                        if (details == null) continue;
+                        JSONObject condition = details.optJSONObject("condition");
+                        String description = condition == null ? "" : condition.optString("text", "");
+                        String icon = weatherApiIcon(description);
+                        String high = formatTemp(details.optDouble("maxtemp_c", Double.NaN));
+                        String low = formatTemp(details.optDouble("mintemp_c", Double.NaN));
+                        String dayName = getPersianDayName(day.optString("date", ""), i);
                         LinearLayout item = new LinearLayout(this);
                         item.setOrientation(LinearLayout.VERTICAL);
                         item.setGravity(Gravity.CENTER);
@@ -207,13 +217,63 @@ public class MainActivity extends Activity {
                     }
                 });
             } catch (Exception e) {
+                // خطای شبکه یا نبود تنظیمات باعث نمایش پیام فنی/کرش نمی‌شود.
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    weatherSummary.setText("دریافت هواشناسی ناموفق بود. اینترنت را بررسی کنید یا نام شهر را تغییر دهید.");
+                    weatherSummary.setText("برای نمایش هواشناسی، اتصال اینترنت و تنظیمات سرویس را بررسی کنید.");
                     weatherForecast.removeAllViews();
                 });
             }
         });
+    }
+
+    private void updateRemoteBanner(JSONObject config) {
+        boolean enabled = config.optBoolean("banner_enabled", false);
+        String imageUrl = config.optString("banner_image_url", "").trim();
+        String text = config.optString("banner_text", "").trim();
+        String clickUrl = config.optString("banner_click_url", "").trim();
+        if (!enabled || (imageUrl.isEmpty() && text.isEmpty())) {
+            runOnUiThread(() -> remoteAdBanner.setVisibility(View.GONE));
+            return;
+        }
+        runOnUiThread(() -> {
+            remoteAdBanner.setVisibility(View.VISIBLE);
+            remoteAdText.setText(text);
+            remoteAdText.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            remoteAdImage.setVisibility(View.GONE);
+            remoteAdBanner.setOnClickListener(v -> {
+                if (!clickUrl.isEmpty()) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(clickUrl))); }
+                    catch (Exception ignored) {}
+                }
+            });
+        });
+        if (!imageUrl.isEmpty()) {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(imageUrl).openConnection();
+                c.setConnectTimeout(5000); c.setReadTimeout(5000); c.setInstanceFollowRedirects(true);
+                try (java.io.InputStream in = c.getInputStream()) {
+                    android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(in);
+                    if (bitmap != null) runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            remoteAdImage.setImageBitmap(bitmap);
+                            remoteAdImage.setVisibility(View.VISIBLE);
+                        }
+                    });
+                } finally { c.disconnect(); }
+            } catch (Exception ignored) { /* تبلیغ در نبود اینترنت بی‌صدا نادیده گرفته می‌شود */ }
+        }
+    }
+
+    private String weatherApiIcon(String description) {
+        String d = description == null ? "" : description;
+        if (d.contains("رعد") || d.contains("برق")) return "⛈️";
+        if (d.contains("برف")) return "❄️";
+        if (d.contains("باران") || d.contains("نم نم") || d.contains("رگبار")) return "🌧️";
+        if (d.contains("مه") || d.contains("غبار")) return "🌫️";
+        if (d.contains("ابری") || d.contains("پوشیده")) return "☁️";
+        if (d.contains("آفتابی") || d.contains("صاف")) return "☀️";
+        return "🌤️";
     }
 
     private JSONObject fetchJson(String address) throws Exception {
