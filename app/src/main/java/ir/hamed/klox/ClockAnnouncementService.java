@@ -18,9 +18,11 @@ public class ClockAnnouncementService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         speaker=new AudioTimeSpeaker(this);
-        // Enforce the preference at the service boundary as well as inside the
-        // speaker, so a stale caller can never produce the full time in Ding-only mode.
-        if (getSharedPreferences("settings", MODE_PRIVATE).getBoolean("dingOnlyMode", false)) {
+        // A deliberate widget tap always announces the current time.
+        // Scheduled announcements continue to respect Ding-only mode.
+        if (intent != null && TimegooWidgetProvider.ACTION_WIDGET_SPEAK.equals(intent.getAction())) {
+            speaker.speakCurrentTime();
+        } else if (getSharedPreferences("settings", MODE_PRIVATE).getBoolean("dingOnlyMode", false)) {
             speaker.playDingOnly();
         } else {
             speaker.speakScheduledTime();

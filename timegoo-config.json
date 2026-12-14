@@ -1,5 +1,5 @@
 {
-  "weather_api_key": "21c52ecedaf4488ca9793542262711",
+  "weather_api_key": "PASTE_YOUR_WEATHERAPI_KEY_HERE",
   "banner_enabled": false,
   "banner_html_url": "https://shahabsystem.github.io/timegoo/banner.html"
 }

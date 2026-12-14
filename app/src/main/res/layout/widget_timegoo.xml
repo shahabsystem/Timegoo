@@ -5,7 +5,7 @@
     android:gravity="center" android:padding="14dp"
     android:background="@drawable/bg_time">
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:text="تایمگو • ساعت فعلی" android:textColor="#F6C35D"
+        android:text="تایمگو • برای اعلام ساعت لمس کن" android:textColor="#F6C35D"
         android:textStyle="bold" android:textSize="14sp"/>
     <TextView android:id="@+id/widgetClock" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:gravity="center"
