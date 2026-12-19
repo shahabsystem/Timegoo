@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private TextView clock, date, statusText;
+    private TextView clock, date, statusText, historicalEvents;
     private AudioTimeSpeaker speaker;
     private SharedPreferences prefs;
     private TextView weatherCity, weatherSummary;
@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
         clock = findViewById(R.id.clock);
         date = findViewById(R.id.date);
+        historicalEvents = findViewById(R.id.historicalEvents);
         statusText = findViewById(R.id.statusText);
         weatherCity = findViewById(R.id.weatherCity);
         weatherSummary = findViewById(R.id.weatherSummary);
@@ -62,6 +63,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.weatherRefresh).setOnClickListener(v -> loadWeather());
         findViewById(R.id.weatherChangeCity).setOnClickListener(v -> showCityDialog());
         loadWeather();
+        loadHistoricalEvents();
         speaker = new AudioTimeSpeaker(this);
         findViewById(R.id.speak).setOnClickListener(v -> speakTime());
         findViewById(R.id.settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -177,7 +179,7 @@ public class MainActivity extends Activity {
 
                 String encodedCity = URLEncoder.encode(city, "UTF-8");
                 String url = "https://api.weatherapi.com/v1/forecast.json?key=" + URLEncoder.encode(weatherApiKey, "UTF-8")
-                        + "&q=" + encodedCity + "&days=3&aqi=no&alerts=no&lang=fa";
+                        + "&q=" + encodedCity + "&days=6&aqi=no&alerts=no&lang=fa";
                 JSONObject response = fetchJson(url);
                 JSONObject location = response.getJSONObject("location");
                 JSONArray forecastDays = response.getJSONObject("forecast").getJSONArray("forecastday");
@@ -186,9 +188,9 @@ public class MainActivity extends Activity {
                     String resolvedName = location.optString("name", city);
                     String display = prefs.getString("weatherCityDisplay", resolvedName);
                     weatherCity.setText(display);
-                    weatherSummary.setText("پیش‌بینی سه روز آینده • " + display + " | منبع: WeatherAPI.com");
+                    weatherSummary.setText("پیش‌بینی ۶ روز آینده • " + display + " | منبع: WeatherAPI.com");
                     weatherForecast.removeAllViews();
-                    for (int i = 0; i < Math.min(3, forecastDays.length()); i++) {
+                    for (int i = 0; i < Math.min(6, forecastDays.length()); i++) {
                         JSONObject day = forecastDays.optJSONObject(i);
                         if (day == null) continue;
                         JSONObject details = day.optJSONObject("day");
@@ -227,6 +229,86 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+
+    /**
+     * دریافت رخدادهای تاریخی روز جاری از ویکی‌پدیای فارسی.
+     * در صورت نبود صفحه/اینترنت، بخش کوچک تاریخ بدون پیام خطای مزاحم مخفی می‌ماند.
+     */
+    private void loadHistoricalEvents() {
+        if (historicalEvents == null) return;
+        historicalEvents.setText("📜 در حال دریافت رویدادهای تاریخی امروز…");
+        historicalEvents.setVisibility(View.VISIBLE);
+        weatherExecutor.execute(() -> {
+            try {
+                Calendar today = Calendar.getInstance();
+                String[] months = {"ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
+                        "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"};
+                String day = toPersian(String.valueOf(today.get(Calendar.DAY_OF_MONTH)));
+                String title = day + " " + months[today.get(Calendar.MONTH)];
+                String encodedTitle = URLEncoder.encode(title.replace(" ", "_"), "UTF-8");
+                String api = "https://fa.wikipedia.org/w/api.php?action=query&prop=extracts"
+                        + "&explaintext=1&exsectionformat=plain&titles=" + encodedTitle
+                        + "&format=json&redirects=1";
+                JSONObject response = fetchJson(api);
+                JSONObject pages = response.getJSONObject("query").getJSONObject("pages");
+                String extract = "";
+                java.util.Iterator<String> keys = pages.keys();
+                while (keys.hasNext()) {
+                    JSONObject page = pages.optJSONObject(keys.next());
+                    if (page != null) extract = page.optString("extract", "");
+                }
+                String summary = extractHistoricalSnippet(extract);
+                final String result = summary;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (result.isEmpty()) {
+                        historicalEvents.setVisibility(View.GONE);
+                    } else {
+                        historicalEvents.setText("📜 " + result);
+                        historicalEvents.setVisibility(View.VISIBLE);
+                    }
+                });
+            } catch (Exception ignored) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) historicalEvents.setVisibility(View.GONE);
+                });
+            }
+        });
+    }
+
+    private String extractHistoricalSnippet(String extract) {
+        if (extract == null || extract.trim().isEmpty()) return "";
+        String normalized = extract.replace("\r", "");
+        String[] lines = normalized.split("\n");
+        boolean inEvents = false;
+        ArrayList<String> entries = new ArrayList<>();
+        for (String raw : lines) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.matches("={2,}.*={2,}")) {
+                String heading = line.replace("=", "").trim();
+                inEvents = heading.contains("رویداد") || heading.contains("رخداد");
+                continue;
+            }
+            if (inEvents && (line.startsWith("*") || line.startsWith("•"))) {
+                String item = line.replaceFirst("^[*•]+\\s*", "").trim();
+                if (item.length() > 25) {
+                    entries.add(item);
+                    if (entries.size() >= 2) break;
+                }
+            }
+        }
+        if (entries.isEmpty()) {
+            // اگر استخراج ساده ساختار تیترها را نداشت، یک بخش کوتاه از متن مقاله نشان بده.
+            String clean = normalized.replaceAll("\\s+", " ").trim();
+            if (clean.length() > 240) clean = clean.substring(0, 237) + "…";
+            return clean;
+        }
+        String result = String.join("  •  ", entries);
+        if (result.length() > 260) result = result.substring(0, 257) + "…";
+        return result;
     }
 
     /**
