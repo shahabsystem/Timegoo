@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private TextView clock, date, statusText, historicalEvents;
+    private TextView clock, date, statusText;
     private AudioTimeSpeaker speaker;
     private SharedPreferences prefs;
     private TextView weatherCity, weatherSummary;
@@ -49,10 +49,6 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
         clock = findViewById(R.id.clock);
         date = findViewById(R.id.date);
-        historicalEvents = findViewById(R.id.historicalEvents);
-        historicalEvents.setSelected(true);
-        historicalEvents = findViewById(R.id.historicalEvents);
-        historicalEvents.setSelected(true);
         statusText = findViewById(R.id.statusText);
         weatherCity = findViewById(R.id.weatherCity);
         weatherSummary = findViewById(R.id.weatherSummary);
@@ -66,7 +62,6 @@ public class MainActivity extends Activity {
         findViewById(R.id.weatherRefresh).setOnClickListener(v -> loadWeather());
         findViewById(R.id.weatherChangeCity).setOnClickListener(v -> showCityDialog());
         loadWeather();
-        loadHistoricalEvents();
         speaker = new AudioTimeSpeaker(this);
         findViewById(R.id.speak).setOnClickListener(v -> speakTime());
         findViewById(R.id.settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -182,7 +177,7 @@ public class MainActivity extends Activity {
 
                 String encodedCity = URLEncoder.encode(city, "UTF-8");
                 String url = "https://api.weatherapi.com/v1/forecast.json?key=" + URLEncoder.encode(weatherApiKey, "UTF-8")
-                        + "&q=" + encodedCity + "&days=4&aqi=no&alerts=no&lang=fa";
+                        + "&q=" + encodedCity + "&days=3&aqi=no&alerts=no&lang=fa";
                 JSONObject response = fetchJson(url);
                 JSONObject location = response.getJSONObject("location");
                 JSONArray forecastDays = response.getJSONObject("forecast").getJSONArray("forecastday");
@@ -191,9 +186,9 @@ public class MainActivity extends Activity {
                     String resolvedName = location.optString("name", city);
                     String display = prefs.getString("weatherCityDisplay", resolvedName);
                     weatherCity.setText(display);
-                    weatherSummary.setText("پیش‌بینی ۴ روز آینده • " + display + " | منبع: WeatherAPI.com");
+                    weatherSummary.setText("پیش‌بینی سه روز آینده • " + display + " | منبع: WeatherAPI.com");
                     weatherForecast.removeAllViews();
-                    for (int i = 0; i < Math.min(4, forecastDays.length()); i++) {
+                    for (int i = 0; i < Math.min(3, forecastDays.length()); i++) {
                         JSONObject day = forecastDays.optJSONObject(i);
                         if (day == null) continue;
                         JSONObject details = day.optJSONObject("day");
@@ -237,65 +232,6 @@ public class MainActivity extends Activity {
     /**
      * اجرای کد تبلیغ فقط در WebView اختصاصی بنر؛ بدون پل JavaScript به برنامه.
      */
-
-    /** رویدادهای تاریخی روز جاری بر اساس تاریخ شمسی؛ متن به صورت نوار متحرک نمایش داده می‌شود. */
-    private void loadHistoricalEvents() {
-        if (historicalEvents == null) return;
-        historicalEvents.setText("📜 در حال دریافت رویدادهای تاریخی امروز…");
-        historicalEvents.setVisibility(View.VISIBLE);
-        weatherExecutor.execute(() -> {
-            try {
-                Calendar today = Calendar.getInstance();
-                int[] solarDate = jalali(today.get(Calendar.YEAR), today.get(Calendar.MONTH) + 1,
-                        today.get(Calendar.DAY_OF_MONTH));
-                String[] solarMonths = {"فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
-                        "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"};
-                String title = toPersian(String.valueOf(solarDate[2])) + " " + solarMonths[solarDate[1] - 1];
-                String encodedTitle = URLEncoder.encode(title.replace(" ", "_"), "UTF-8");
-                String api = "https://fa.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1"
-                        + "&exsectionformat=plain&titles=" + encodedTitle + "&format=json&redirects=1";
-                JSONObject response = fetchJson(api);
-                JSONObject pages = response.getJSONObject("query").getJSONObject("pages");
-                String extract = "";
-                java.util.Iterator<String> keys = pages.keys();
-                while (keys.hasNext()) {
-                    JSONObject page = pages.optJSONObject(keys.next());
-                    if (page != null) extract = page.optString("extract", "");
-                }
-                String result = extractHistoricalSnippet(extract);
-                final String finalResult = result;
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (finalResult.isEmpty()) historicalEvents.setVisibility(View.GONE);
-                    else { historicalEvents.setText("📜 " + finalResult); historicalEvents.setVisibility(View.VISIBLE); }
-                });
-            } catch (Exception ignored) {
-                runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) historicalEvents.setVisibility(View.GONE); });
-            }
-        });
-    }
-
-    private String extractHistoricalSnippet(String extract) {
-        if (extract == null || extract.trim().isEmpty()) return "";
-        String[] lines = extract.replace("\\r", "").split("\\n");
-        boolean inEvents = false;
-        ArrayList<String> entries = new ArrayList<>();
-        for (String raw : lines) {
-            String line = raw.trim(); if (line.isEmpty()) continue;
-            if (line.matches("={2,}.*={2,}")) {
-                String heading = line.replace("=", "").trim();
-                inEvents = heading.contains("رویداد") || heading.contains("رخداد"); continue;
-            }
-            if (inEvents && (line.startsWith("*") || line.startsWith("•"))) {
-                String item = line.replaceFirst("^[*•]+\\s*", "").trim();
-                if (item.length() > 25) { entries.add(item); if (entries.size() >= 2) break; }
-            }
-        }
-        String result = entries.isEmpty() ? extract.replaceAll("\\s+", " ").trim() : String.join("  •  ", entries);
-        if (result.length() > 260) result = result.substring(0, 257) + "…";
-        return result;
-    }
-
     private void configureAdWebView() {
         WebSettings settings = remoteAdWebView.getSettings();
         settings.setJavaScriptEnabled(true);
