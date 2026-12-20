@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
         clock = findViewById(R.id.clock);
         date = findViewById(R.id.date);
         historicalEvents = findViewById(R.id.historicalEvents);
+        historicalEvents.setSelected(true);
         statusText = findViewById(R.id.statusText);
         weatherCity = findViewById(R.id.weatherCity);
         weatherSummary = findViewById(R.id.weatherSummary);
