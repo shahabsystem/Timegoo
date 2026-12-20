@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
 
                 String encodedCity = URLEncoder.encode(city, "UTF-8");
                 String url = "https://api.weatherapi.com/v1/forecast.json?key=" + URLEncoder.encode(weatherApiKey, "UTF-8")
-                        + "&q=" + encodedCity + "&days=6&aqi=no&alerts=no&lang=fa";
+                        + "&q=" + encodedCity + "&days=4&aqi=no&alerts=no&lang=fa";
                 JSONObject response = fetchJson(url);
                 JSONObject location = response.getJSONObject("location");
                 JSONArray forecastDays = response.getJSONObject("forecast").getJSONArray("forecastday");
@@ -188,7 +188,7 @@ public class MainActivity extends Activity {
                     String resolvedName = location.optString("name", city);
                     String display = prefs.getString("weatherCityDisplay", resolvedName);
                     weatherCity.setText(display);
-                    weatherSummary.setText("پیش‌بینی ۶ روز آینده • " + display + " | منبع: WeatherAPI.com");
+                    weatherSummary.setText("پیش‌بینی ۴ روز آینده • " + display + " | منبع: WeatherAPI.com");
                     weatherForecast.removeAllViews();
                     for (int i = 0; i < Math.min(6, forecastDays.length()); i++) {
                         JSONObject day = forecastDays.optJSONObject(i);
@@ -243,10 +243,12 @@ public class MainActivity extends Activity {
         weatherExecutor.execute(() -> {
             try {
                 Calendar today = Calendar.getInstance();
-                String[] months = {"ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
-                        "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"};
-                String day = toPersian(String.valueOf(today.get(Calendar.DAY_OF_MONTH)));
-                String title = day + " " + months[today.get(Calendar.MONTH)];
+                android.icu.util.PersianCalendar solar = new android.icu.util.PersianCalendar();
+                solar.setTimeInMillis(today.getTimeInMillis());
+                String[] solarMonths = {"فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+                        "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"};
+                String day = toPersian(String.valueOf(solar.get(android.icu.util.Calendar.DAY_OF_MONTH)));
+                String title = day + " " + solarMonths[solar.get(android.icu.util.Calendar.MONTH)];
                 String encodedTitle = URLEncoder.encode(title.replace(" ", "_"), "UTF-8");
                 String api = "https://fa.wikipedia.org/w/api.php?action=query&prop=extracts"
                         + "&explaintext=1&exsectionformat=plain&titles=" + encodedTitle
