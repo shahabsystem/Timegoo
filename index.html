@@ -115,7 +115,38 @@ footer{padding:40px 0 25px;border-top:1px solid var(--line);color:#8792a4}
 <script>
 function clockUpdate(){const n=new Date();document.getElementById('clock').textContent=new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(n);document.getElementById('date').textContent=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(n)}
 clockUpdate();setInterval(clockUpdate,1000);document.getElementById('year').textContent=new Date().getFullYear();
-async function getWikiEvents(){const el=document.getElementById('historyText');try{const d=new Date();const months=['ژانویه','فوریه','مارس','آوریل','مه','ژوئن','ژوئیه','اوت','سپتامبر','اکتبر','نوامبر','دسامبر'];const title=`رویدادهای ${d.getDate()} ${months[d.getMonth()]}`;const url='https://fa.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles='+encodeURIComponent(title)+'&format=json&origin=*';const res=await fetch(url,{headers:{'Accept':'application/json'}});if(!res.ok)throw Error('wiki unavailable');const j=await res.json();const pages=j.query.pages;let extract=Object.values(pages)[0]?.extract||'';let snippets=extract.split(/\n/).map(x=>x.trim()).filter(x=>x.length>35&&!x.startsWith('='));if(!snippets.length){const title2=`${d.getDate()} ${months[d.getMonth()]}`;const u2='https://fa.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles='+encodeURIComponent(title2)+'&format=json&origin=*';const r2=await fetch(u2);const j2=await r2.json();extract=Object.values(j2.query.pages)[0]?.extract||'';snippets=extract.split(/\n/).map(x=>x.trim()).filter(x=>x.length>35&&!x.startsWith('='));}if(snippets.length)el.textContent=snippets.slice(0,5).join('  ✦  ');else el.textContent='برای امروز رویداد تاریخی در منبع در دسترس پیدا نشد.';}catch(e){el.textContent='رویدادهای تاریخی امروز؛ دریافت آنلاین از ویکی‌پدیا در دسترس نیست.'}}
+async function getWikiEvents(){
+ const el=document.getElementById('historyText');
+ const fallback='رویدادهای تاریخی امروز از ویکی‌پدیا؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
+ try{
+   // ویکی‌پدیای فارسی خوراک «در چنین روزی» ندارد؛ رویدادهای تاریخ میلادی از خوراک رسمی Wikimedia گرفته می‌شوند.
+   const now=new Date(), mm=String(now.getMonth()+1).padStart(2,'0'), dd=String(now.getDate()).padStart(2,'0');
+   const api=`https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/events/${mm}/${dd}`;
+   const res=await fetch(api,{headers:{'Accept':'application/json'},cache:'no-store'});
+   if(!res.ok) throw new Error('OnThisDay API HTTP '+res.status);
+   const data=await res.json();
+   const events=(data.events||[]).filter(e=>e.text&&e.pages&&e.pages.length).slice(0,7);
+   if(!events.length) throw new Error('No events returned');
+   const items=await Promise.all(events.map(async ev=>{
+     const page=ev.pages.find(p=>p.lang==='fa')||ev.pages[0];
+     let title=page.title||'';
+     let summary='';
+     // برای مقاله‌های دارای نسخه فارسی، خلاصه را از API خلاصه مقاله فارسی می‌خوانیم.
+     if(page.lang==='fa'){
+       try{const sr=await fetch('https://fa.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_')),{headers:{'Accept':'application/json'}});
+         if(sr.ok){const sj=await sr.json();summary=sj.extract||'';title=sj.title||title;}
+       }catch(_){ }
+     }
+     const text=summary||ev.text;
+     return `${toFaDigits(ev.year)}؛ ${title?title+' — ':''}${text}`;
+   }));
+   const clean=items.map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+   if(!clean.length) throw new Error('No usable event summaries');
+   el.textContent=clean.join('  ✦  ');
+ }catch(err){el.textContent=fallback;}
+}
+function toFaDigits(value){return String(value).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);}
+
 getWikiEvents();
 </script>
 </body></html>
