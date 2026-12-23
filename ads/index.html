@@ -1,140 +1,57 @@
-```html
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-
-<meta http-equiv="Content-Security-Policy"
-content="default-src https: data:; script-src https: 'unsafe-inline'; style-src https: 'unsafe-inline'; img-src https: data:; connect-src https:;">
-
-<title>Timegoo Ad</title>
-
-<style>
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: transparent;
-  font-family: Tahoma, Arial, sans-serif;
-}
-
-#ad-root {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-#ad-link {
-  display: block;
-  width: 468px;
-  max-width: 100%;
-  height: 60px;
-  overflow: hidden;
-}
-
-#ad-banner {
-  display: block;
-  width: 100%;
-  height: 60px;
-  object-fit: fill;
-  border: 0;
-}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https:;">
+  <title>Timegoo Ad</title>
+  <style>
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Tahoma,Arial,sans-serif}
+    #ad-root{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    #ad-link{display:block;width:468px;max-width:100%;height:60px;overflow:hidden}
+    #ad-banner{display:block;width:100%;height:60px;object-fit:fill;border:0}
+  </style>
 </head>
-
 <body>
+  <div id="ad-root">
+    <a id="ad-link" href="#" target="_blank" rel="noopener noreferrer" aria-label="مشاهده تبلیغ">
+      <img id="ad-banner" src="bia_bimeh_banner_1_468x60.jpg" alt="تبلیغات" width="468" height="60">
+    </a>
+  </div>
 
-<div id="ad-root">
-  <a id="ad-link" href="#" target="_blank"
-     rel="noopener noreferrer">
-    <img id="ad-banner" src=""
-         alt="تبلیغات">
-  </a>
-</div>
+  <script>
+    (() => {
+      // تمام فایل‌های تصویر در همین پوشهٔ ads قرار دارند.
+      const ads = [
+        { image: 'bia_bimeh_banner_1_468x60.jpg', link: 'https://cruz.ir/landing/bimeh/' },
+        { image: 'bia_bimeh_banner_2_468x60.jpg', link: 'https://cruz.ir/landing/bimeh/' },
+        { image: 'bia_bimeh_banner_3_468x60.jpg', link: 'https://cruz.ir/landing/bimeh/' },
+        { image: 'bia_bimeh_banner_4_468x60.jpg', link: 'https://cruz.ir/landing/bimeh/' },
+        { image: 'maryam_banner_1_468x60.jpg', link: 'https://cruz.ir/landing/mbut/' },
+        { image: 'maryam_banner_2_468x60.jpg', link: 'https://cruz.ir/f/' },
+        { image: 'maryam_banner_3_468x60.jpg', link: 'https://cruz.ir/f/' },
+        { image: 'maryam_banner_4_468x60.jpg', link: 'https://cruz.ir/landing/mbut/' }
+      ];
 
-<script>
-(function() {
+      const banner = document.getElementById('ad-banner');
+      const link = document.getElementById('ad-link');
+      let current = -1;
 
-  // تنظیم تصاویر و لینک اختصاصی هر بنر
-  const ads = [
+      function showRandomAd() {
+        let next;
+        do {
+          next = Math.floor(Math.random() * ads.length);
+        } while (ads.length > 1 && next === current);
 
-    {
-      image: "bia_bimeh_banner_1_468x60.jpg",
-      link: "https://cruz.ir/landing/bimeh/"
-    },
+        current = next;
+        const selected = ads[current];
+        banner.src = selected.image;
+        link.href = selected.link;
+      }
 
-    {
-      image: "bia_bimeh_banner_2_468x60.jpg",
-      link: "https://cruz.ir/landing/bimeh/"
-    },
-
-    {
-      image: "bia_bimeh_banner_3_468x60.jpg",
-      link: "https://cruz.ir/landing/bimeh/"
-    },
-
-    {
-      image: "bia_bimeh_banner_4_468x60.jpg",
-      link: "https://cruz.ir/landing/bimeh/"
-    }
-
-        {
-      image: "bia_bimeh_banner_1_468x60.jpg",
-      link: "https://cruz.ir/landing/mbut/"
-    },
-
-    {
-      image: "bia_bimeh_banner_2_468x60.jpg",
-      link: "https://cruz.ir/f/"
-    },
-
-    {
-      image: "bia_bimeh_banner_3_468x60.jpg",
-      link: "https://cruz.ir/f/"
-    },
-
-    {
-      image: "bia_bimeh_banner_4_468x60.jpg",
-      link: "https://cruz.ir/landing/mbut/"
-    }
-
-  ];
-
-  const banner = document.getElementById("ad-banner");
-  const link = document.getElementById("ad-link");
-
-  let current = -1;
-
-  function showRandomAd() {
-
-    let next;
-
-    do {
-      next = Math.floor(Math.random() * ads.length);
-    } while (ads.length > 1 && next === current);
-
-    current = next;
-
-    banner.src = ads[current].image;
-    link.href = ads[current].link;
-
-  }
-
-  // نمایش اولیه
-  showRandomAd();
-
-  // تغییر تصادفی هر ۱۰ ثانیه
-  setInterval(showRandomAd, 20000);
-
-})();
-</script>
-
+      showRandomAd();
+      window.setInterval(showRandomAd, 20000);
+    })();
+  </script>
 </body>
 </html>
-```
