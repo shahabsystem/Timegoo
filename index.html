@@ -79,7 +79,7 @@ footer{padding:40px 0 25px;border-top:1px solid var(--line);color:#8792a4}
 <div class="clock-card">
 <div class="clock-label">ساعت و تاریخ امروز</div><div id="clock">۰۰:۰۰:۰۰</div><div id="date">در حال نمایش تاریخ شمسی…</div>
 <div class="ticker" id="history"><span class="ticker-label">📜 در تاریخ امروز</span><div class="ticker-track"><div class="ticker-text" id="historyText">در حال دریافت رویدادهای تاریخی از ویکی‌پدیا…</div></div></div>
-<p style="font-size:.75rem;margin-top:8px;color:#778398">رویدادها از دانشنامهٔ ویکی‌پدیا دریافت می‌شود.</p>
+<p style="font-size:.75rem;margin-top:8px;color:#778398">رویدادها از منابع تاریخی آنلاین دریافت می‌شوند.</p>
 </div>
 </section>
 <section id="features"><div class="container">
@@ -117,29 +117,29 @@ function clockUpdate(){const n=new Date();document.getElementById('clock').textC
 clockUpdate();setInterval(clockUpdate,1000);document.getElementById('year').textContent=new Date().getFullYear();
 async function getWikiEvents(){
  const el=document.getElementById('historyText');
- const fallback='رویدادهای تاریخی امروز از ویکی‌پدیا؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
+ const fallback='رویدادهای تاریخی امروز؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
  try{
-   // خوراک «در چنین روزی» ویکی‌پدیا را از دامنه‌ای می‌خوانیم که برای درخواست‌های مرورگر CORS دارد.
    const now=new Date(), mm=String(now.getMonth()+1).padStart(2,'0'), dd=String(now.getDate()).padStart(2,'0');
-   const api=`https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`;
-   const res=await fetch(api,{headers:{'Accept':'application/json'},cache:'no-store'});
-   if(!res.ok) throw new Error('OnThisDay API HTTP '+res.status);
-   const data=await res.json();
-   const events=(data.events||[]).filter(e=>e.text).slice(0,7);
+   // منبع اصلی مستقل از API مستقیم ویکی‌پدیا است و برای مرورگر CORS دارد.
+   let events=[];
+   try{
+     const res=await fetch(`https://history.muffinlabs.com/date/${mm}/${dd}`,{headers:{'Accept':'application/json'},cache:'no-store'});
+     if(!res.ok) throw new Error('History API HTTP '+res.status);
+     const data=await res.json();
+     events=(data.data&&data.data.Events||[]).filter(e=>e.text).slice(0,7);
+   }catch(_){
+     // در صورت قطعی منبع اصلی، از خوراک On This Day ویکی‌پدیا استفاده می‌کنیم.
+     const res=await fetch(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`,{headers:{'Accept':'application/json'},cache:'no-store'});
+     if(!res.ok) throw new Error('OnThisDay API HTTP '+res.status);
+     const data=await res.json();
+     events=(data.events||[]).filter(e=>e.text).slice(0,7);
+   }
    if(!events.length) throw new Error('No events returned');
-   const items=await Promise.all(events.map(async ev=>{
+   const items=events.map(ev=>{
      const page=(ev.pages||[]).find(p=>p.lang==='fa')||(ev.pages||[])[0]||{};
-     let title=page.title||'';
-     let summary='';
-     // برای مقاله‌های دارای نسخه فارسی، خلاصه را از API خلاصه مقاله فارسی می‌خوانیم.
-     if(page.lang==='fa'){
-       try{const sr=await fetch('https://fa.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_')),{headers:{'Accept':'application/json'},cache:'no-store'});
-         if(sr.ok){const sj=await sr.json();summary=sj.extract||'';title=sj.title||title;}
-       }catch(_){ }
-     }
-     const text=summary||ev.text;
-     return `${toFaDigits(ev.year)}؛ ${title?title+' — ':''}${text}`;
-   }));
+     const title=page.title||'';
+     return `${toFaDigits(ev.year||'')}؛ ${title?title+' — ':''}${ev.text}`;
+   });
    const clean=items.map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
    if(!clean.length) throw new Error('No usable event summaries');
    el.textContent=clean.join('  ✦  ');
