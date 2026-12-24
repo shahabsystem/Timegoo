@@ -95,7 +95,7 @@ footer{padding:40px 0 25px;border-top:1px solid var(--line);color:#8792a4}
 <section id="smart"><div class="container"><div class="section-head"><small>امکانات همراه</small><h2>جزئیات بیشتر، تجربه بهتر</h2><p>قابلیت‌های مفید برای استفاده روزمره در یک رابط فارسی.</p></div>
 <div class="cards">
 <div class="card"><h3>🌦 هواشناسی چهار روزه</h3><p>مرور پیش‌بینی چند روز آینده از صفحه اصلی برنامه، برای برنامه‌ریزی بهتر.</p><ul><li>نمایش جمع‌وجور</li><li>دریافت اطلاعات آنلاین</li><li>مناسب استفاده روزانه</li></ul></div>
-<div class="card"><h3>📜 رویدادهای تاریخی</h3><p>زیرنویس متحرک رویدادهای مرتبط با امروز، با دریافت آنلاین از ویکی‌پدیا و نمایش تاریخ شمسی.</p><ul><li>نوار خبری روان</li><li>محتوای تاریخی کوتاه</li><li>عدم نمایش خطای مزاحم هنگام آفلاین بودن</li></ul></div>
+<div class="card"><h3>📜 رویدادهای تاریخی</h3><p>زیرنویس متحرک رویدادهای مرتبط با امروز، با دریافت آنلاین از سرویس Day in History و نمایش تاریخ شمسی.</p><ul><li>نوار خبری روان</li><li>محتوای تاریخی کوتاه</li><li>عدم نمایش خطای مزاحم هنگام آفلاین بودن</li></ul></div>
 <div class="card"><h3>🎨 شخصی‌سازی</h3><p>ظاهر برنامه را با انتخاب فونت، اندازه و پس‌زمینه دلخواه تنظیم کنید.</p><ul><li>تنظیمات ظاهری</li><li>فونت فارسی</li><li>تصویر پس‌زمینه دلخواه</li></ul></div>
 <div class="card"><h3>🔋 مدیریت و تنظیمات</h3><p>کنترل تنظیمات صدا و کمک به مدیریت عملکرد برنامه در دستگاه.</p><ul><li>تنظیمات کاربردی</li><li>کنترل توسط کاربر</li><li>راهنمای استفاده</li></ul></div>
 </div></div></section>
@@ -115,7 +115,7 @@ footer{padding:40px 0 25px;border-top:1px solid var(--line);color:#8792a4}
 <script>
 function clockUpdate(){const n=new Date();document.getElementById('clock').textContent=new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(n);document.getElementById('date').textContent=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(n)}
 clockUpdate();setInterval(clockUpdate,1000);document.getElementById('year').textContent=new Date().getFullYear();
-async function getWikiEvents(){
+async function getHistoricalEvents(){
  const el=document.getElementById('historyText');
  const fallback='رویدادهای تاریخی امروز؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
  if(location.protocol==='file:'){
@@ -123,26 +123,17 @@ async function getWikiEvents(){
    return;
  }
  try{
-   const now=new Date(), mm=String(now.getMonth()+1).padStart(2,'0'), dd=String(now.getDate()).padStart(2,'0');
-   // منبع اصلی مستقل از API مستقیم ویکی‌پدیا است و برای مرورگر CORS دارد.
-   let events=[];
-   try{
-     const res=await fetch(`https://history.muffinlabs.com/date/${mm}/${dd}`,{headers:{'Accept':'application/json'},cache:'no-store'});
-     if(!res.ok) throw new Error('History API HTTP '+res.status);
-     const data=await res.json();
-     events=(data.data&&data.data.Events||[]).filter(e=>e.text).slice(0,7);
-   }catch(_){
-     // در صورت قطعی منبع اصلی، از خوراک On This Day ویکی‌پدیا استفاده می‌کنیم.
-     const res=await fetch(`https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`,{headers:{'Accept':'application/json'},cache:'no-store'});
-     if(!res.ok) throw new Error('OnThisDay API HTTP '+res.status);
-     const data=await res.json();
-     events=(data.events||[]).filter(e=>e.text).slice(0,7);
-   }
+   const now=new Date();
+   const month=['january','february','march','april','may','june','july','august','september','october','november','december'][now.getMonth()];
+   const day=String(now.getDate());
+   const res=await fetch(`https://api.dayinhistory.dev/v1/events/${month}/${day}/`,{headers:{'Accept':'application/json'},cache:'no-store'});
+   if(!res.ok) throw new Error('Day in History API HTTP '+res.status);
+   const data=await res.json();
+   const events=(data.results||[]).filter(e=>e.description||e.title).slice(0,7);
    if(!events.length) throw new Error('No events returned');
    const items=events.map(ev=>{
-     const page=(ev.pages||[]).find(p=>p.lang==='fa')||(ev.pages||[])[0]||{};
-     const title=page.title||'';
-     return `${toFaDigits(ev.year||'')}؛ ${title?title+' — ':''}${ev.text}`;
+     const title=ev.title||'';
+     return `${toFaDigits(ev.year||'')}؛ ${title?title+' — ':''}${ev.description||''}`;
    });
    const clean=items.map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
    if(!clean.length) throw new Error('No usable event summaries');
@@ -151,6 +142,6 @@ async function getWikiEvents(){
 }
 function toFaDigits(value){return String(value).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);}
 
-getWikiEvents();
+getHistoricalEvents();
 </script>
 </body></html>
