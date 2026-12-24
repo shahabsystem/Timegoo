@@ -19,7 +19,7 @@ nav a:hover,.links a:hover{color:var(--gold)}
 .brand{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:900;font-size:1.3rem;color:#fff;text-decoration:none}
 .brand img{width:44px;height:44px;object-fit:contain;border-radius:12px}
 .hero{padding:70px 0 55px}
-.logo-large{width:min(210px,52vw);height:auto;filter:drop-shadow(0 15px 35px #d6a14335);margin:0 auto 22px}
+.logo-large{display:block;width:min(210px,52vw);height:auto;filter:drop-shadow(0 15px 35px #d6a14335);margin:0 auto 22px}
 .tag{display:inline-block;padding:6px 15px;border:1px solid #e8b45b55;background:#e8b45b12;color:var(--gold2);border-radius:40px;font-size:.88rem}
 h1{font-size:clamp(2.5rem,7vw,5.4rem);line-height:1.2;font-weight:900;background:linear-gradient(130deg,#fff,#e9b65e,#ffe9b7);color:transparent;background-clip:text;margin:15px 0}
 .lead{max-width:760px;margin:0 auto;color:var(--muted);font-size:1.08rem}
@@ -119,21 +119,21 @@ async function getWikiEvents(){
  const el=document.getElementById('historyText');
  const fallback='رویدادهای تاریخی امروز از ویکی‌پدیا؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
  try{
-   // ویکی‌پدیای فارسی خوراک «در چنین روزی» ندارد؛ رویدادهای تاریخ میلادی از خوراک رسمی Wikimedia گرفته می‌شوند.
+   // خوراک «در چنین روزی» ویکی‌پدیا را از دامنه‌ای می‌خوانیم که برای درخواست‌های مرورگر CORS دارد.
    const now=new Date(), mm=String(now.getMonth()+1).padStart(2,'0'), dd=String(now.getDate()).padStart(2,'0');
-   const api=`https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/events/${mm}/${dd}`;
+   const api=`https://en.wikipedia.org/api/rest_v1/feed/onthisday/events/${mm}/${dd}`;
    const res=await fetch(api,{headers:{'Accept':'application/json'},cache:'no-store'});
    if(!res.ok) throw new Error('OnThisDay API HTTP '+res.status);
    const data=await res.json();
-   const events=(data.events||[]).filter(e=>e.text&&e.pages&&e.pages.length).slice(0,7);
+   const events=(data.events||[]).filter(e=>e.text).slice(0,7);
    if(!events.length) throw new Error('No events returned');
    const items=await Promise.all(events.map(async ev=>{
-     const page=ev.pages.find(p=>p.lang==='fa')||ev.pages[0];
+     const page=(ev.pages||[]).find(p=>p.lang==='fa')||(ev.pages||[])[0]||{};
      let title=page.title||'';
      let summary='';
      // برای مقاله‌های دارای نسخه فارسی، خلاصه را از API خلاصه مقاله فارسی می‌خوانیم.
      if(page.lang==='fa'){
-       try{const sr=await fetch('https://fa.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_')),{headers:{'Accept':'application/json'}});
+       try{const sr=await fetch('https://fa.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_')),{headers:{'Accept':'application/json'},cache:'no-store'});
          if(sr.ok){const sj=await sr.json();summary=sj.extract||'';title=sj.title||title;}
        }catch(_){ }
      }
