@@ -118,6 +118,10 @@ clockUpdate();setInterval(clockUpdate,1000);document.getElementById('year').text
 async function getWikiEvents(){
  const el=document.getElementById('historyText');
  const fallback='رویدادهای تاریخی امروز؛ در حال حاضر دریافت اطلاعات ممکن نیست.';
+ if(location.protocol==='file:'){
+   el.textContent='برای نمایش رویدادهای زنده، این صفحه را از طریق GitHub Pages یا یک سرور HTTP اجرا کنید؛ اجرای مستقیم فایل توسط مرورگر محدود می‌شود.';
+   return;
+ }
  try{
    const now=new Date(), mm=String(now.getMonth()+1).padStart(2,'0'), dd=String(now.getDate()).padStart(2,'0');
    // منبع اصلی مستقل از API مستقیم ویکی‌پدیا است و برای مرورگر CORS دارد.
